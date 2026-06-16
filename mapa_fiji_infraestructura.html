@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Infraestructura de Fiji — Mapa Interactivo</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #0f1923; color: #eee; }
+
+  #header {
+    padding: 14px 24px;
+    background: #0f1923;
+    border-bottom: 1px solid #263040;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  #header h1 { font-size: 17px; font-weight: 600; color: #fff; letter-spacing: 0.3px; }
+  #header p  { font-size: 12px; color: #7a90a4; }
+
+  #controls {
+    padding: 10px 24px;
+    background: #131e2b;
+    border-bottom: 1px solid #263040;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .ctrl-label {
+    font-size: 12px;
+    color: #aab;
+    margin-right: 4px;
+  }
+  .layer-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1.5px solid;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    transition: opacity 0.2s, background 0.2s;
+    user-select: none;
+    background: transparent;
+  }
+  .layer-btn.active { opacity: 1; }
+  .layer-btn.inactive { opacity: 0.38; }
+  .btn-aero  { border-color: #42A5F5; color: #42A5F5; }
+  .btn-aero.active  { background: rgba(66,165,245,0.15); }
+  .btn-port  { border-color: #26A69A; color: #26A69A; }
+  .btn-port.active  { background: rgba(38,166,154,0.15); }
+  .btn-adua  { border-color: #AB47BC; color: #AB47BC; }
+  .btn-adua.active  { background: rgba(171,71,188,0.15); }
+  .btn-qr    { border-color: #FFA726; color: #FFA726; }
+  .btn-qr.active    { background: rgba(255,167,38,0.15); }
+  .btn-kr    { border-color: #FF7043; color: #FF7043; }
+  .btn-kr.active    { background: rgba(255,112,67,0.15); }
+
+  #map { width: 100%; height: calc(100vh - 115px); }
+
+  .leaflet-popup-content-wrapper {
+    background: #1a2535;
+    color: #dde;
+    border-radius: 10px;
+    border: 1px solid #2d3f55;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  .leaflet-popup-tip { background: #1a2535; }
+  .leaflet-popup-content { font-size: 13px; line-height: 1.55; }
+  .pop-title { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+  .pop-badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 4px; margin-bottom: 5px; }
+  .pop-body  { font-size: 12px; color: #aab; line-height: 1.5; }
+  .pop-coords { font-size: 11px; color: #5a7090; margin-top: 5px; }
+
+  #legend {
+    position: absolute;
+    bottom: 28px;
+    right: 10px;
+    z-index: 1000;
+    background: rgba(15,25,35,0.92);
+    border: 1px solid #2d3f55;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    min-width: 165px;
+  }
+  #legend h3 { font-size: 11px; color: #7a90a4; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 7px; }
+  .leg-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; color: #ccd; }
+  .leg-dot  { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.5); flex-shrink: 0; }
+  .leg-line { width: 22px; height: 4px; border-radius: 2px; flex-shrink: 0; }
+  .leg-dash { width: 22px; height: 0; border-top: 3px dashed; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div>
+    <h1>🗺 Infraestructura de Fiji — Mapa Interactivo</h1>
+    <p>Aeropuertos · Puertos · Aduanas · Queens Road · Kings Road &nbsp;|&nbsp; IPN · ESCA Tepepan · Estudios Regionales de Asia y el Pacífico</p>
+  </div>
+</div>
+
+<div id="controls">
+  <span class="ctrl-label">Capas visibles:</span>
+  <div class="layer-btn btn-aero active" onclick="toggle('aero',this)">✈ Aeropuertos</div>
+  <div class="layer-btn btn-port active" onclick="toggle('port',this)">⚓ Puertos</div>
+  <div class="layer-btn btn-adua active" onclick="toggle('adua',this)">⚖ Aduanas</div>
+  <div class="layer-btn btn-qr   active" onclick="toggle('qr',this)">— Queens Road</div>
+  <div class="layer-btn btn-kr   active" onclick="toggle('kr',this)">-- Kings Road</div>
+</div>
+
+<div id="map"></div>
+
+<div id="legend">
+  <h3>Leyenda</h3>
+  <div class="leg-row"><div class="leg-dot" style="background:#42A5F5"></div> Aeropuerto internacional</div>
+  <div class="leg-row"><div class="leg-dot" style="background:#90CAF9"></div> Aeropuerto doméstico/turístico</div>
+  <div class="leg-row"><div class="leg-dot" style="background:#26A69A"></div> Puerto marítimo</div>
+  <div class="leg-row"><div class="leg-dot" style="background:#AB47BC"></div> Aduana</div>
+  <div class="leg-row"><div class="leg-line" style="background:#FFA726"></div> Queens Road (sur)</div>
+  <div class="leg-row"><div class="leg-dash" style="border-color:#FF7043"></div> Kings Road (norte)</div>
+</div>
+
+<script>
+var map = L.map('map', { center: [-17.55, 178.05], zoom: 8 });
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap contributors',
+  maxZoom: 17
+}).addTo(map);
+
+function icon(color, sym, sz) {
+  return L.divIcon({
+    className: '',
+    iconSize: [sz, sz],
+    iconAnchor: [sz/2, sz/2],
+    popupAnchor: [0, -sz/2],
+    html: '<div style="width:'+sz+'px;height:'+sz+'px;background:'+color+';border:2.5px solid rgba(255,255,255,0.85);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:'+(sz*0.42)+'px;box-shadow:0 2px 8px rgba(0,0,0,0.55);">'+sym+'</div>'
+  });
+}
+
+var layers = { aero: L.layerGroup(), port: L.layerGroup(), adua: L.layerGroup(), qr: L.layerGroup(), kr: L.layerGroup() };
+
+// ── AEROPUERTOS ──
+var airports = [
+  { lat:-17.7553, lon:177.4433, name:'Aeropuerto Internacional de Nadi', code:'NAN', cat:'Internacional · Hub principal',
+    info:'Mayor aeropuerto del Pacífico Sur fuera de Australia y NZ. Hub de Fiji Airways con vuelos directos a Australia, NZ, EE.UU., Hong Kong, Singapur y Japón. Más de 2.4 millones de pasajeros al año. Operación 24/7.',
+    color:'#42A5F5', sz:36 },
+  { lat:-18.0433, lon:178.5592, name:'Aeropuerto Internacional de Nausori', code:'SUV', cat:'Internacional · Capital (Suva)',
+    info:'Sirve a la capital Suva. Vuelos domésticos e internacionales regionales. ~366,000 pasajeros/año. Pista extendida a 2,148 m en 2021. Hub de Fiji Link y Northern Air.',
+    color:'#42A5F5', sz:32 },
+  { lat:-16.4667, lon:179.3397, name:'Aeropuerto de Labasa', code:'LBS', cat:'Doméstico · Vanua Levu (norte)',
+    info:'Sirve la ciudad de Labasa en Vanua Levu. Vuelos operados por Fiji Link y Northern Air a Nadi y Suva. Pista asfaltada de 1,073 m.',
+    color:'#90CAF9', sz:26 },
+  { lat:-16.8028, lon:179.3406, name:'Aeropuerto de Savusavu', code:'SVU', cat:'Doméstico · Vanua Levu (sur)',
+    info:'Cuarto aeropuerto del país. Ciudad costera de Savusavu, "paraíso oculto de Fiji". Rutas a Nadi y Suva. Operado por Airports Fiji Limited.',
+    color:'#90CAF9', sz:26 },
+  { lat:-16.6906, lon:-179.8769, name:'Aeropuerto de Matei (Taveuni)', code:'TVU', cat:'Doméstico · Isla Taveuni',
+    info:'Extremo norte del archipiélago. Taveuni es la "isla jardín de Fiji". Alta frecuencia de vuelos de buceo y ecoturismo. Cruza la línea de cambio de fecha internacional.',
+    color:'#90CAF9', sz:26 },
+  { lat:-17.778, lon:177.115, name:'Aeropuerto de Malolo Lailai', code:'MFJ', cat:'Turístico · Islas Mamanuca',
+    info:'Corazón de las islas Mamanuca. Alta frecuencia de vuelos chárter y privados hacia resorts de lujo. Destino turístico premium del Pacífico.',
+    color:'#64B5F6', sz:26 },
+];
+
+airports.forEach(function(a) {
+  L.marker([a.lat, a.lon], { icon: icon(a.color, '✈', a.sz) })
+    .bindPopup(
+      '<div class="pop-title" style="color:'+a.color+'">✈ '+a.name+'</div>'+
+      '<span class="pop-badge" style="background:rgba(66,165,245,0.2);color:#90CAF9;">'+a.code+'</span> '+
+      '<span class="pop-badge" style="background:rgba(255,255,255,0.08);color:#aab;">'+a.cat+'</span>'+
+      '<div class="pop-body">'+a.info+'</div>'+
+      '<div class="pop-coords">'+a.lat.toFixed(4)+'°, '+a.lon.toFixed(4)+'°</div>',
+      { maxWidth: 280 }
+    ).addTo(layers.aero);
+});
+
+// ── PUERTOS ──
+var ports = [
+  { lat:-18.136, lon:178.432, name:'Puerto de Suva', cat:'Puerto de Altura · Principal',
+    info:'Mayor puerto del país. Administrado por Fiji Ports Corporation Limited (FPCL). Concentra la mayoría de importaciones nacionales: alimentos, maquinaria, combustible y bienes de consumo. Capacidad para portacontenedores y graneleros de gran calado.', color:'#26A69A' },
+  { lat:-17.618, lon:177.451, name:'Puerto de Lautoka', cat:'Puerto de Altura + Cabotaje',
+    info:'Segundo puerto más importante. Especializado en exportación de azúcar, melaza y madera. Puerto de escala para cruceros internacionales. "La Ciudad del Azúcar". Puerto de entrada oficial de Fiji.', color:'#26A69A' },
+  { lat:-17.684, lon:178.840, name:'Puerto de Levuka', cat:'Puerto Pesquero · Histórico',
+    info:'Primera capital de Fiji (hasta 1877). Puerto de procesamiento de atún. Patrimonio Mundial UNESCO desde 2013. Infraestructura menor pero estratégica para la industria pesquera del Pacífico.', color:'#4DB6AC' },
+];
+
+ports.forEach(function(p) {
+  L.marker([p.lat, p.lon], { icon: icon(p.color, '⚓', 32) })
+    .bindPopup(
+      '<div class="pop-title" style="color:#26A69A">⚓ '+p.name+'</div>'+
+      '<span class="pop-badge" style="background:rgba(38,166,154,0.2);color:#80CBC4;">'+p.cat+'</span>'+
+      '<div class="pop-body">'+p.info+'</div>'+
+      '<div class="pop-coords">'+p.lat.toFixed(4)+'°, '+p.lon.toFixed(4)+'°</div>',
+      { maxWidth: 280 }
+    ).addTo(layers.port);
+});
+
+// ── ADUANAS ──
+var customs = [
+  { lat:-18.140, lon:178.438, name:'Aduana de Suva', cat:'Aduana Marítima · Principal',
+    info:'Mayor punto de despacho aduanal del país. Importaciones de contenedores, vehículos, maquinaria y bienes de consumo. Sistema ASYCUDA World (UNCTAD). El mayor volumen de comercio exterior de Fiji pasa por aquí.' },
+  { lat:-17.622, lon:177.445, name:'Aduana de Lautoka', cat:'Aduana Marítima · Agrícola',
+    info:'Especializada en exportaciones agrícolas: azúcar, melaza y copra. También recibe insumos industriales para el sector azucarero, el más importante históricamente en Fiji.' },
+  { lat:-17.757, lon:177.441, name:'Aduana Aérea de Nadi', cat:'Aduana Aérea · Principal',
+    info:'Principal control de pasajeros internacionales y carga aérea. Despacha electrónicos, farmacéuticos, perecederos y mercancía de alto valor. Entrada de la gran mayoría de turistas que visitan Fiji.' },
+  { lat:-18.046, lon:178.561, name:'Aduana de Nausori', cat:'Aduana Aérea · Capital',
+    info:'Segunda aduana aérea del país. Maneja vuelos domésticos y regionales. Menor volumen que Nadi, pero estratégica para la distribución de carga en la región central.' },
+  { lat:-17.686, lon:178.848, name:'Aduana de Levuka', cat:'Aduana Pesquera · Menor',
+    info:'Punto aduanal para la industria pesquera en isla Ovalau. Supervisión de exportaciones de atún y productos del mar. Operan con procedimientos simplificados para pesca artesanal.' },
+];
+
+customs.forEach(function(c) {
+  L.marker([c.lat, c.lon], { icon: icon('#AB47BC', '⚖', 28) })
+    .bindPopup(
+      '<div class="pop-title" style="color:#CE93D8">⚖ '+c.name+'</div>'+
+      '<span class="pop-badge" style="background:rgba(171,71,188,0.2);color:#CE93D8;">'+c.cat+'</span>'+
+      '<div class="pop-body">'+c.info+'</div>'+
+      '<div class="pop-coords">'+c.lat.toFixed(4)+'°, '+c.lon.toFixed(4)+'°</div>',
+      { maxWidth: 280 }
+    ).addTo(layers.adua);
+});
+
+// ── QUEENS ROAD (costa sur Viti Levu: Nadi → Sigatoka → Pacific Harbour → Suva) ──
+var queens = [
+  [-17.7553, 177.4433],
+  [-17.810,  177.510 ],
+  [-17.870,  177.600 ],
+  [-17.960,  177.730 ],
+  [-18.010,  177.790 ],
+  [-18.030,  177.830 ],
+  [-18.053,  177.890 ],
+  [-18.080,  178.000 ],
+  [-18.110,  178.130 ],
+  [-18.118,  178.250 ],
+  [-18.120,  178.350 ],
+  [-18.136,  178.432 ]
+];
+
+L.polyline(queens, { color:'#FFA726', weight:5, opacity:0.92 })
+  .bindPopup(
+    '<div class="pop-title" style="color:#FFA726">— Queens Road (Ruta del Sur)</div>'+
+    '<div class="pop-body">Costa sur de Viti Levu. Nadi → Sigatoka → Coral Coast → Pacific Harbour → Suva. ~200 km. Completamente asfaltada. Ruta principal de turismo y carga comercial del país. La más transitada de Fiji.</div>',
+    { maxWidth: 280 }
+  ).addTo(layers.qr);
+
+// ── KINGS ROAD (costa norte Viti Levu: Suva → Korovou → Rakiraki → Tavua → Ba → Lautoka) ──
+var kings = [
+  [-18.136,  178.432],
+  [-18.100,  178.370],
+  [-18.030,  178.210],
+  [-17.940,  178.050],
+  [-17.840,  177.960],
+  [-17.730,  177.870],
+  [-17.640,  177.780],
+  [-17.560,  177.700],
+  [-17.500,  177.630],
+  [-17.470,  177.570],
+  [-17.490,  177.520],
+  [-17.540,  177.500],
+  [-17.618,  177.451]
+];
+
+L.polyline(kings, { color:'#FF7043', weight:4, opacity:0.85, dashArray:'10 6' })
+  .bindPopup(
+    '<div class="pop-title" style="color:#FF7043">-- Kings Road (Ruta del Norte)</div>'+
+    '<div class="pop-body">Costa norte de Viti Levu. Suva → Korovou → Rakiraki → Tavua → Ba → Lautoka. ~265 km. La ruta más larga. Paisaje de caña de azúcar e interior montañoso. Algunos tramos con pavimento deteriorado.</div>',
+    { maxWidth: 280 }
+  ).addTo(layers.kr);
+
+// Añadir todas las capas al mapa
+Object.values(layers).forEach(function(l){ l.addTo(map); });
+
+// Toggle capas
+function toggle(key, btn) {
+  if (map.hasLayer(layers[key])) {
+    map.removeLayer(layers[key]);
+    btn.classList.remove('active');
+    btn.classList.add('inactive');
+  } else {
+    map.addLayer(layers[key]);
+    btn.classList.add('active');
+    btn.classList.remove('inactive');
+  }
+}
+</script>
+</body>
+</html>
